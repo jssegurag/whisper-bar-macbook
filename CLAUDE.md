@@ -58,10 +58,11 @@ Three things worth knowing before touching it:
 - **`clean(_:original:)` rejects answers that stopped correcting and started writing**,
   by comparing length against the original. Small models add preambles and quotes.
 
-**CI cannot compile this file.** The GitHub runner uses an SDK older than macOS 26,
-so `canImport(FoundationModels)` is false there and the whole implementation is
-excluded — a syntax error inside it would pass CI. Typecheck it locally on a machine
-with the newer SDK before pushing.
+**CI compiles this file but cannot run it.** The runner is `macos-26` (SDK 26.5), so
+`canImport(FoundationModels)` is true and a syntax error fails CI. It has no Apple
+Intelligence, though, so the tests that need the model skip themselves. Until
+December 2026 CI ran on `macos-14`, whose older SDK excluded the whole
+implementation — a syntax error inside it passed CI.
 
 `FoundationModels` is **weak-linked** (`-Xlinker -weak_framework`), so the app still
 launches on macOS 13 where the framework does not exist. `availability` reports why it
@@ -507,8 +508,13 @@ Tests use a simple custom harness (in Tests/RunTests.swift) with colored output 
 
 ### Continuous Integration
 
-`.github/workflows/ci.yml` runs `run_tests.sh` and `build.sh` on `macos-14` for every
+`.github/workflows/ci.yml` runs `run_tests.sh` and `build.sh` on `macos-26` for every
 pull request and every push to `main`. A red PR does not get merged.
+
+The runner was `macos-14` until GitHub retired that image: runs then died in one
+second with «The configuration 'macos-14-arm64-us-default' is not supported»,
+before compiling anything. If CI fails that fast again, suspect the runner label
+before the code.
 
 `build.sh` runs in CI on purpose, not just a compile check: it catches the easiest
 mistake to make in this project — adding a file to `Sources/` and forgetting to
@@ -775,10 +781,11 @@ Things that bite:
 - **Only a view can trigger the language download.** `prepareTranslation()` needs a
   session from `.translationTask`; that call shows macOS's dialog, with **two**
   rows (source and target) the user must both download. `TranslationTab` does it.
-- **Same CI blind spot as `SystemPolish`:** `TranslationSession(installedSource:target:)`
-  exists only in the macOS 26 SDK, so the code is gated on
-  `canImport(FoundationModels) && canImport(Translation)` and CI compiles none of
-  it. `Translation` is weak-linked next to `FoundationModels` in `build.sh` and
+- **Gated on the macOS 26 SDK:** `TranslationSession(installedSource:target:)`
+  exists only there, so the code is gated on
+  `canImport(FoundationModels) && canImport(Translation)`. CI (`macos-26`)
+  compiles it, but has no language packs, so the real-translation test skips.
+  `Translation` is weak-linked next to `FoundationModels` in `build.sh` and
   `run_tests.sh` (it does not exist before macOS 15).
 - Target stays English-only even though Apple's translator could do more: the
   fallback cannot, and the same setting working or not depending on the Mac is worse.
