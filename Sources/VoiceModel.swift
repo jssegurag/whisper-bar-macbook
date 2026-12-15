@@ -50,14 +50,50 @@ struct VoiceModel: Identifiable, Equatable {
                    note: "Muy rápido. Suficiente para comandos cortos y notas para ti."),
         VoiceModel(id: "small", title: "Small", bytes: 487_601_967,
                    note: "Transcribe español muy dignamente ocupando seis veces menos que large-v3. La mejor relación para dictado corto."),
+        VoiceModel(id: "large-v3-turbo-q5_0", title: "Large v3 Turbo", bytes: 574_041_195,
+                   note: "Casi la precisión de large-v3 en una fracción del tiempo y del espacio. No traduce. Es el de fábrica."),
         VoiceModel(id: "medium", title: "Medium", bytes: 1_533_763_059,
                    note: "Se acerca a large-v3 por la mitad de espacio y bastante menos espera."),
         VoiceModel(id: "large-v3", title: "Large v3", bytes: 3_095_033_483,
-                   note: "La mayor precisión, y la mayor espera por dictado. Es el de fábrica."),
+                   note: "La mayor precisión, y la mayor espera por dictado."),
     ]
 
     /// El que la app instala si nadie elige: el mismo que documenta el README.
-    static let `default` = catalogue.last!
+    ///
+    /// Es `large-v3-turbo` y no `large-v3`: comparte su codificador, pero el
+    /// decodificador tiene 4 capas en vez de 32, y en un dictado se decodifica
+    /// token a token.
+    ///
+    /// Y es la versión **cuantizada a 5 bits** (`q5_0`), no la completa, porque
+    /// `whisper-cli` recarga el modelo de disco en cada dictado y esa carga era
+    /// casi la mitad de la espera. Medido en un M5 sobre 7,5 s de voz real y
+    /// cinco frases más, con el mismo texto palabra por palabra en todas:
+    ///
+    /// | | completo (f16) | `q5_0` |
+    /// |---|---|---|
+    /// | Tiempo por dictado | 1,1–1,4 s | 0,84 s |
+    /// | RAM pico mientras transcribe | 1,9 GB | 0,83 GB |
+    /// | Disco | 1,5 GB | 547 MB |
+    ///
+    /// La RAM es la razón de fondo: se ocupa en cada dictado, y en un MacBook
+    /// Air de 8 GB 1,9 GB de golpe se nota. El completo no está en el catálogo
+    /// porque `q5_0` lo domina en todo lo medido.
+    ///
+    /// Se busca por nombre y no con `last` porque no es el último del catálogo.
+    static let `default` = named("large-v3-turbo-q5_0")!
+
+    /// Con el que se traduce, que no es el de dictar.
+    ///
+    /// `large-v3-turbo` se entrenó sin datos de traducción: con `-tr` devuelve el
+    /// texto en el idioma original, sin error y sin aviso. Si la traducción usara
+    /// el modelo de fábrica, el atajo pegaría español donde el usuario esperaba
+    /// inglés. Por eso tiene modelo propio, y la app lo descarga al activarla.
+    ///
+    /// Es `small` y no uno más grande por decisión de producto: la traducción se
+    /// usa poco, y `small` ocupa 488 MB. Traduce correcto pero no fino —en la
+    /// medición conjugó «Abre la rama» como «opens the branch»—. Si la función
+    /// gana uso, `medium` es el siguiente paso, y cambiarlo es esta línea.
+    static let translation = named("small")!
 
     static func named(_ id: String) -> VoiceModel? {
         catalogue.first { $0.id == id }

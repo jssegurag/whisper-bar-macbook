@@ -396,7 +396,7 @@ All settings stored in `com.user.WhisperBar` UserDefaults domain:
 - `whisperCliPath`, `modelPath` — binary/model paths (auto-detected if not set)
 - `language` — transcription language code (default: "es")
 - `minRecordingDuration` — minimum seconds before transcribing (default: 0.5)
-- `translationEnabled` — translate to English while dictating (whisper's own `-tr`; there is no reverse direction)
+- `translationEnabled` — translate to English while dictating. Gates the ⌘⌥⇧ hotkey (`Config.activeHotkeyBindings`). Turning it on fetches what translation needs: on macOS 26 the system's language packs (macOS shows its own download dialog), otherwise `VoiceModel.translation` (`small`). See **Translation** below
 - `floatingPillEnabled`, `floatingPillOriginX/Y` — floating button state & position
 - `streamStepMs`, `streamLengthMs`, `streamKeepMs` — streaming parameters
 - `maxHistoryCount` — history size limit
@@ -424,8 +424,8 @@ All settings stored in `com.user.WhisperBar` UserDefaults domain:
 - Xcode Command Line Tools: `xcode-select --install`
 - Homebrew packages:
   - `whisper-cpp` (for whisper-cli binary)
-- Whisper model: download to `~/.whisper-realtime/` (e.g., `ggml-large-v3.bin`)
-- LLM model: optional GGUF file in `~/.whisper-realtime/` (e.g., `qwen2.5-1.5b-instruct-q4_k_m.gguf`)
+- Whisper model: download to `~/.whisper-realtime/`. The default is `ggml-large-v3-turbo-q5_0.bin` (`VoiceModel.default`): turbo quantized to 5 bits. Same text as full turbo in every measurement, 0.84 s vs 1.1–1.4 s, and 0.83 GB peak RAM vs 1.9 GB — whisper-cli reloads the model per dictation, so size is both the wait and the RAM spike. Measured, not assumed; the reasoning is in `VoiceModel.default`
+- LLM model: optional GGUF file in `~/.whisper-realtime/`. Autodetection prefers `Qwen3-4B-Instruct-2507-Q4_K_M.gguf`, then `Qwen3-1.7B-Q4_K_M.gguf`, then any valid `.gguf` in that folder (`Config.detectLlmModel`)
 
 ### Build
 
@@ -606,7 +606,7 @@ This happens in `AppDelegate.paste(text:)`.
 
 HotkeyManager uses flagsChanged event monitoring (not key-down detection) to support modifier-only hotkeys. Three combinations are registered:
 - `⌘⌥` → transcribe (most common)
-- `⌘⌥⇧` → translate
+- `⌘⌥⇧` → translate (only while `translationEnabled`; before, the toggle did nothing but light a dot)
 - `⌘⌥⌃` → toggle floating window
 
 Exact modifier matching prevents false matches. Requires Accessibility permission; the app prompts once and retries every 2 seconds until granted.
@@ -750,6 +750,38 @@ Sensitive snippets are excluded from the live floating transcription window — 
 The menu carries an **Insertar snippet** submenu because nobody remembers their own voice commands three months later. That path uses `pasteTargetApp`, captured in `menuWillOpen`, and activates the target before posting Cmd+V.
 
 See `docs/historias/HU-002-snippets-por-voz.md` for the full story, the key-storage options that were weighed, and what v2 leaves out.
+
+### Translation
+
+`TranslationProcessor` has two paths, tried in order:
+
+1. **macOS 26 — `SystemTranslation`:** transcribe with the dictation model, run the
+   dictionary so the user's terms reach the translator in canonical form, then
+   translate the *text* with Apple's `Translation` framework. Measured on five real
+   dictations: ~1.2 s end to end, correct imperatives, brand names kept.
+2. **Fallback — `whisper -tr` with `small`:** macOS before 26, missing language
+   packs, or the system translator failed. Never with the dictation model: the
+   default `large-v3-turbo` was trained without translation data and `-tr` silently
+   returns the source language.
+
+If neither works it fails with a notification; untranslated text is never pasted.
+
+Things that bite:
+
+- **`SystemTranslation` must never run on the main thread.** The framework needs the
+  main thread to answer, so blocking it on a semaphore deadlocks until the timeout
+  and reports "not installed" with the packs installed (3 s and `false`, against
+  0.007 s and `true` off-main). A `dispatchPrecondition` enforces it.
+- **Only a view can trigger the language download.** `prepareTranslation()` needs a
+  session from `.translationTask`; that call shows macOS's dialog, with **two**
+  rows (source and target) the user must both download. `TranslationTab` does it.
+- **Same CI blind spot as `SystemPolish`:** `TranslationSession(installedSource:target:)`
+  exists only in the macOS 26 SDK, so the code is gated on
+  `canImport(FoundationModels) && canImport(Translation)` and CI compiles none of
+  it. `Translation` is weak-linked next to `FoundationModels` in `build.sh` and
+  `run_tests.sh` (it does not exist before macOS 15).
+- Target stays English-only even though Apple's translator could do more: the
+  fallback cannot, and the same setting working or not depending on the Mac is worse.
 
 ### Streaming Real-Time Transcription
 
