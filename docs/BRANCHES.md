@@ -71,7 +71,7 @@ imperativo, ≤ 72 caracteres. El cuerpo explica el *por qué*, no el *qué*.
 
 | Rama | Propósito | Estado |
 |---|---|---|
-| `fix/66-menos-muestras-de-estilo` | Bajar a dos el mínimo de textos para deducir el estilo. | PR #66 |
+| `feat/modelo-large-v3-turbo` | Turbo `q5_0` como modelo de fábrica, y traducción con el traductor de macOS (respaldo `small`). | PR #67 |
 
 Esta tabla es corta a propósito. Antes vivía aquí una ficha por rama —propósito,
 alcance, bugs que cerraba, orden de mezcla— y para el 29-08-2026 doce de esas
