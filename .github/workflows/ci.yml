@@ -19,7 +19,13 @@ jobs:
     # macOS con Apple Silicon, igual que las máquinas del equipo. Fijo la versión
     # en lugar de macos-latest para que una actualización del runner no rompa
     # corridas sin que nadie haya tocado el código.
-    runs-on: macos-14
+    #
+    # Fue macos-14 hasta que GitHub retiró esa imagen: desde entonces las
+    # corridas morían en un segundo con «The configuration
+    # 'macos-14-arm64-us-default' is not supported», sin llegar a compilar.
+    # macos-26 trae además el SDK de macOS 26, que es el que incluye
+    # FoundationModels y TranslationSession(installedSource:target:).
+    runs-on: macos-26
     timeout-minutes: 20
 
     steps:
@@ -34,10 +40,12 @@ jobs:
       # Los tests con asserts condicionales sobre binarios detectados simplemente
       # los omiten, así que el total impreso es menor que en una máquina de
       # desarrollo. Lo que importa es el código de salida, no el conteo.
-      # Aviso de cobertura: el runner usa un SDK anterior a macOS 26, así que el
-      # código de SystemPolish queda fuera de la compilación (canImport lo da por
-      # ausente). CI no puede verificar esa ruta; se comprueba en local, en una
-      # máquina con el SDK que la incluye.
+      # Con el SDK de macOS 26 se compilan SystemPolish y SystemTranslation, que
+      # en macos-14 quedaban fuera (canImport los daba por ausentes). Compilar no
+      # es ejecutar: el runner no tiene Apple Intelligence ni los idiomas de
+      # traducción, y las pruebas que los necesitan se omiten solas.
+      - name: SDK
+        run: xcrun --show-sdk-version
       - name: Tests
         run: bash run_tests.sh
 

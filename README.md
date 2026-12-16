@@ -124,7 +124,7 @@ which whisper-cli   # debe imprimir la ruta del binario
 ### 5. Modelo de transcripción
 
 **Lo más fácil: que lo haga la app.** Abre Gluffi → menú → Configuración → fila
-«Modelo de voz» → **Descargar**. Baja `large-v3` con barra de progreso, lo deja en su
+«Modelo de voz» → **Descargar**. Baja `large-v3-turbo-q5_0` con barra de progreso, lo deja en su
 sitio y configura la ruta solo. Puedes cancelar a mitad sin dejar basura.
 
 Si prefieres bajarlo tú, o quieres uno más liviano, crea la carpeta:
@@ -136,7 +136,7 @@ mkdir -p ~/.whisper-realtime
 y elige según tu necesidad:
 
 > **¿Poco espacio en disco?** El modelo de voz es lo que ocupa, no la app.
-> `large-v3` son 2.9 GB; `small` son 500 MB y `base` 150 MB. En un MacBook Air con
+> `large-v3-turbo-q5_0` son 550 MB; `small` son 500 MB y `base` 150 MB. En un MacBook Air con
 > el disco justo, `small` transcribe español muy dignamente y la app va igual de
 > rápida. El diccionario y la ortografía automática funcionan con cualquiera.
 
@@ -146,16 +146,27 @@ y elige según tu necesidad:
 | base     | 150 MB | ⚡⚡⚡⚡  | ⭐⭐⭐     | `brew install --cask whisper-cpp-model-base` |
 | small    | 500 MB | ⚡⚡⚡    | ⭐⭐⭐⭐   | `brew install --cask whisper-cpp-model-small` |
 | medium   | 1.5 GB | ⚡⚡      | ⭐⭐⭐⭐⭐ | `brew install --cask whisper-cpp-model-medium` |
+| large-v3-turbo-q5_0 | 550 MB | ⚡⚡⚡ | ⭐⭐⭐⭐⭐ | ver abajo (el de fábrica) |
 | large-v3 | 3 GB   | ⚡        | ⭐⭐⭐⭐⭐ | ver abajo |
 
-**Descarga manual del modelo large-v3** (máxima precisión):
+**Descarga manual del modelo de fábrica:**
 
 ```bash
-curl -L "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3.bin" \
-     -o ~/.whisper-realtime/ggml-large-v3.bin
+curl -L "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin" \
+     -o ~/.whisper-realtime/ggml-large-v3-turbo-q5_0.bin
 ```
 
-> Gluffi detecta automáticamente el modelo disponible en `~/.whisper-realtime/`, priorizando los más precisos.
+Para `large-v3` es la misma URL cambiando el nombre del archivo.
+
+> **¿Por qué turbo `q5_0`?** Turbo comparte el codificador de `large-v3` pero su
+> decodificador tiene 4 capas en vez de 32: sobre 8 s de audio en español, 1,3 s
+> contra 3,0 s, con la misma transcripción. `q5_0` es turbo comprimido a 5 bits:
+> como el modelo se carga de disco en cada dictado, pesar un tercio se nota. Sobre
+> 7,5 s de voz real, **0,84 s** contra 1,1–1,4 s, **0,83 GB de RAM** contra 1,9 GB, y
+> el mismo texto palabra por palabra. La RAM importa en un MacBook Air de 8 GB.
+
+> Gluffi detecta automáticamente el modelo disponible en `~/.whisper-realtime/`,
+> empezando por `large-v3-turbo-q5_0` y luego de más preciso a menos.
 
 
 ### 6. Firma de código (una vez por máquina)
@@ -609,5 +620,19 @@ parte de lo que estabas dictando, y equivocarse ahí se come tu dictado.
 **No traduce a otros idiomas que no sean inglés.** El motor de voz traduce hacia el
 inglés y no admite la dirección contraria; llegar a otros idiomas exigía, otra vez, un
 modelo de lenguaje.
+
+**La traducción al inglés usa el traductor de macOS.** El modelo de voz de fábrica,
+`large-v3-turbo`, no sabe traducir. Al activar «Traducir al inglés al dictar» en
+Configuración → Idiomas:
+
+- **macOS 26 o posterior:** macOS te pide descargar los idiomas (origen y destino,
+  los mismos que usan Safari y la app Traducir). Gluffi transcribe con tu modelo
+  de siempre, el diccionario corrige tus términos, y el traductor de macOS traduce.
+  Unos 1,2 s por dictado, y traduce bien: «Open the branch and run the tests».
+- **macOS anterior:** la app descarga `small` (488 MB) y traduce con `whisper -tr`.
+  Más rápido pero peor: «*opens* the branch and *runs*», «the *Oriano* team».
+  También es el respaldo en macOS 26 si faltan los idiomas.
+
+Mientras esté apagada, el atajo ⌘⌥⇧ no se registra.
 
 El resultado: Gluffi solo necesita el modelo de voz. Con `small` son 500 MB en total.

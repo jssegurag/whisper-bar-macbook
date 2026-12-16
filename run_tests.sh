@@ -13,7 +13,11 @@ cd "$DIR"
 # se referencia ningún símbolo.
 FOUNDATION_MODELS=()
 if [ -d "$(xcrun --show-sdk-path)/System/Library/Frameworks/FoundationModels.framework" ]; then
-    FOUNDATION_MODELS=(-Xlinker -weak_framework -Xlinker FoundationModels)
+    # Translation va con él: existe desde macOS 15, pero la sesión sin ventana que
+    # usa SystemTranslation es de 26. En débil porque la app arranca desde macOS 13,
+    # donde el framework no existe.
+    FOUNDATION_MODELS=(-Xlinker -weak_framework -Xlinker FoundationModels
+                       -Xlinker -weak_framework -Xlinker Translation)
 fi
 
 ARCH=$(uname -m)
@@ -65,6 +69,7 @@ swiftc \
     "$DIR/Sources/SpellFixer.swift" \
     "$DIR/Sources/TextFinish.swift" \
     "$DIR/Sources/SystemPolish.swift" \
+    "$DIR/Sources/SystemTranslation.swift" \
     "$DIR/Sources/LocalLLM.swift" \
     "$DIR/Sources/AgentComposer.swift" \
     "$DIR/Sources/StyleProfiler.swift" \

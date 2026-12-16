@@ -18,6 +18,18 @@ Las versiones siguen [SemVer](https://semver.org/lang/es/).
 
 ### Cambiado
 
+- **El modelo de voz de fábrica es `large-v3-turbo-q5_0`**, en vez de `large-v3`.
+  Medido en un M5: 0,84 s por dictado frente a ~3 s, 0,83 GB de RAM mientras
+  transcribe frente a más del doble, y 547 MB en disco frente a 2,9 GB, con el
+  mismo texto palabra por palabra. Quien ya tenía un modelo configurado lo
+  conserva.
+- **La traducción al inglés usa el traductor de macOS** en macOS 26: transcribe
+  con tu modelo, tu diccionario corrige los términos y macOS traduce. Al activarla,
+  macOS pide descargar los idiomas. En macOS anteriores la app descarga `small`
+  (488 MB) y traduce con whisper, porque el modelo de fábrica no sabe traducir.
+- **El atajo de traducir solo funciona con la traducción activada.** Antes el
+  interruptor de Idiomas solo encendía un punto verde y ⌘⌥⇧ traducía siempre;
+  quien lo usaba con el interruptor apagado tiene que activarlo una vez.
 - **Deducir tu estilo pide dos textos, no cinco.** Al usarlo de verdad, cinco
   correos propios resultaron difíciles de reunir —hay que buscarlos, y buena
   parte de lo que uno escribe al día son respuestas de dos líneas—, y con dos el
