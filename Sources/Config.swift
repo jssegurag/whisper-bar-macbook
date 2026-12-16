@@ -26,7 +26,7 @@ class Config {
             if let saved = defaults.string(forKey: "modelPath"), !saved.isEmpty {
                 return saved
             }
-            return Config.detectModel() ?? "\(NSHomeDirectory())/.whisper-realtime/ggml-large-v3.bin"
+            return Config.detectModel() ?? "\(NSHomeDirectory())/.whisper-realtime/\(VoiceModel.default.filename)"
         }
         set { defaults.set(newValue, forKey: "modelPath") }
     }
@@ -392,6 +392,17 @@ class Config {
         }
     }
 
+    /// Los atajos que se registran de verdad.
+    ///
+    /// El de traducir solo cuando la traducción está activada. Antes se
+    /// registraba siempre y el interruptor de Idiomas no hacía nada más que
+    /// encender un punto verde. Ahora activarla es lo que descarga su modelo, así
+    /// que un atajo vivo sin ella terminaría en «falta el modelo». Apagada,
+    /// además, deja libre la combinación para otras apps.
+    var activeHotkeyBindings: [HotkeyBinding] {
+        hotkeyBindings.filter { $0.action != .translate || translationEnabled }
+    }
+
     // MARK: - Píldora flotante
 
     /// Palabra en reposo de la píldora. Se persiste para que reiniciar la app no
@@ -458,6 +469,8 @@ class Config {
     static func detectModel() -> String? {
         let home = NSHomeDirectory()
         let candidates = [
+            "\(home)/.whisper-realtime/ggml-large-v3-turbo-q5_0.bin",
+            "\(home)/.whisper-realtime/ggml-large-v3-turbo.bin",
             "\(home)/.whisper-realtime/ggml-large-v3.bin",
             "\(home)/.whisper-realtime/ggml-large-v2.bin",
             "\(home)/.whisper-realtime/ggml-medium.bin",

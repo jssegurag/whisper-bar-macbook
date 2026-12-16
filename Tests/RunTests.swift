@@ -1987,7 +1987,8 @@ func testModelDownloaderFormatting() {
     suite("ModelDownloader — Tamaño legible en el botón")
 
     let texto = ModelDownloader.humanSize(VoiceModel.default.bytes)
-    assert(texto.contains("GB"), "el botón dice GB, no bytes: «Descargar (\(texto))»")
+    assert(texto.hasSuffix("MB") || texto.hasSuffix("GB"),
+           "el botón dice MB o GB, no bytes: «Descargar (\(texto))»")
     assertEqual(ModelDownloader.State.idle.progress, nil, "sin descarga no hay progreso")
     assertEqual(ModelDownloader.State.downloading(received: 50, total: 200).progress, 0.25,
         "el progreso es recibido/total")
@@ -3236,14 +3237,16 @@ func testVoiceModelCatalogue() {
     suite("VoiceModel — El catálogo")
 
     let catalogo = VoiceModel.catalogue
-    assertEqual(catalogo.count, 5, "cinco modelos: tiny, base, small, medium y large-v3")
+    assertEqual(catalogo.count, 6, "seis modelos: tiny, base, small, large-v3-turbo-q5_0, medium y large-v3")
 
     // Ordenado de más liviano a más pesado: es el eje por el que se elige.
     let pesos = catalogo.map(\.bytes)
     assertEqual(pesos, pesos.sorted(), "el catálogo va de más liviano a más pesado")
 
-    assertEqual(VoiceModel.default.id, "large-v3",
-        "el de fábrica sigue siendo large-v3, como documenta el README")
+    assertEqual(VoiceModel.default.id, "large-v3-turbo-q5_0",
+        "el de fábrica es turbo cuantizado a 5 bits, como documenta el README")
+    assertEqual(VoiceModel.default.filename, "ggml-large-v3-turbo-q5_0.bin",
+        "y se guarda con el nombre que publica whisper.cpp")
 
     for modelo in catalogo {
         assertEqual(modelo.filename, "ggml-\(modelo.id).bin",
@@ -3265,6 +3268,8 @@ func testVoiceModelPathMatching() {
                 "small", "reconoce el modelo desde una ruta absoluta")
     assertEqual(VoiceModel.matching(path: "/otro/sitio/ggml-large-v3.bin")?.id,
                 "large-v3", "la carpeta da igual, lo que manda es el archivo")
+    assertEqual(VoiceModel.matching(path: "/otro/sitio/ggml-large-v3-turbo-q5_0.bin")?.id,
+                "large-v3-turbo-q5_0", "turbo no se confunde con large-v3 aunque empiecen igual")
     assertEqual(VoiceModel.matching(path: "/Users/x/.whisper-realtime/ggml-custom.bin")?.id,
                 nil, "un modelo que no está en el catálogo no se reconoce")
     assertEqual(VoiceModel.matching(path: "")?.id, nil, "una ruta vacía tampoco")
@@ -3295,6 +3300,111 @@ func testVoiceModelInstalled() {
         "la ruta de un modelo dentro de una carpeta es su nombre de archivo")
 }
 
+func testTranslationModel() {
+    suite("Traducción — Usa su propio modelo, no el de dictar")
+
+    // large-v3-turbo devuelve el idioma original con -tr: traducir con el de
+    // fábrica pegaría español sin avisar.
+    assertEqual(VoiceModel.translation.id, "small", "la traducción usa small")
+    assert(VoiceModel.translation != VoiceModel.default,
+        "y no el de fábrica, que no traduce")
+
+    let temporal = URL(fileURLWithPath: NSTemporaryDirectory())
+        .appendingPathComponent("gluffi-traduccion-\(UUID().uuidString)", isDirectory: true)
+    try? FileManager.default.createDirectory(at: temporal, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: temporal) }
+
+    assertEqual(TranslationProcessor.modelPath(in: temporal), nil,
+        "sin modelos descargados no hay con qué traducir")
+
+    FileManager.default.createFile(
+        atPath: temporal.appendingPathComponent(VoiceModel.default.filename).path,
+        contents: Data("x".utf8))
+    assertEqual(TranslationProcessor.modelPath(in: temporal), nil,
+        "con solo el de fábrica tampoco: no cae a un modelo que no traduce")
+
+    FileManager.default.createFile(
+        atPath: temporal.appendingPathComponent("ggml-small.bin").path,
+        contents: Data("x".utf8))
+    assertEqual(TranslationProcessor.modelPath(in: temporal),
+                temporal.appendingPathComponent("ggml-small.bin").path,
+        "con small descargado, traduce con small")
+
+    let mensaje = TranslationProcessor.TranslationError.modelMissing.errorDescription ?? ""
+    assertContains(mensaje, "Idiomas", "el aviso dice dónde arreglarlo")
+}
+
+func testTranslationHotkeyFollowsToggle() {
+    suite("Traducción — El atajo existe solo con la traducción activada")
+
+    let config = Config.shared
+    let antes = UserDefaults.standard.object(forKey: "translationEnabled")
+    defer {
+        if let antes { UserDefaults.standard.set(antes, forKey: "translationEnabled") }
+        else { UserDefaults.standard.removeObject(forKey: "translationEnabled") }
+    }
+
+    config.translationEnabled = false
+    let apagada = config.activeHotkeyBindings.map(\.action)
+    assert(!apagada.contains(.translate),
+        "apagada, ⌘⌥⇧ no se registra: activarla es lo que trae el modelo")
+    assert(apagada.contains(.transcribe), "dictar sigue registrado")
+    assert(apagada.contains(.floating), "y la ventana flotante también")
+
+    config.translationEnabled = true
+    assert(config.activeHotkeyBindings.map(\.action).contains(.translate),
+        "activada, el atajo de traducir se registra")
+    assertEqual(config.hotkeyBindings.count, HotkeyBinding.Action.allCases.count,
+        "la pestaña Atajos sigue mostrando los tres, activa o no")
+}
+
+func testSystemTranslation() {
+    suite("Traducción — El traductor de macOS")
+
+    assertEqual(SystemTranslation.target, "en", "solo al inglés, igual que el respaldo")
+    assertEqual(SystemTranslation.sourceLanguage(configured: "es"), "es",
+        "con un idioma configurado se usa ese")
+    assertEqual(SystemTranslation.sourceLanguage(configured: " PT "), "pt",
+        "sin espacios y en minúsculas, que es como lo quiere el traductor")
+    assertEqual(SystemTranslation.sourceLanguage(
+        configured: "auto",
+        text: "Necesito que revises el contrato antes del viernes, porque el cliente quiere firmarlo."),
+        "es", "con «auto» se deduce del texto")
+    assert(SystemTranslation.sourceLanguage(configured: "auto") != nil,
+        "con «auto» y sin texto, cae al idioma del sistema")
+
+    assertEqual(SystemTranslation.translate("   ", source: "es"), nil,
+        "nada que traducir no es una traducción")
+    assertEqual(SystemTranslation.translate(" Already English. ", source: "en"),
+        "Already English.", "de inglés a inglés se devuelve tal cual, sin el traductor")
+
+    // Solo donde se puede: macOS 26 con los idiomas descargados. CI no tiene ni
+    // lo uno ni lo otro, y el total de tests baja allí; el contrato es el código
+    // de salida, no la cuenta.
+    // Fuera del hilo principal, como en la app: el framework lo necesita libre
+    // para responder, así que aquí se le deja girar mientras se espera.
+    guard SystemTranslation.isSupported else { return }
+    var listo: Bool?
+    var traducido = ""
+    DispatchQueue.global().async {
+        let instalados = SystemTranslation.isReady(source: "es")
+        if instalados {
+            traducido = SystemTranslation.translate(
+                "Hola María, la reunión con el equipo de Oriuno queda para el martes.",
+                source: "es") ?? ""
+        }
+        DispatchQueue.main.async { listo = instalados }
+    }
+    let limite = Date().addingTimeInterval(20)
+    while listo == nil, Date() < limite {
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+    }
+    guard listo == true else { return }
+    assertContains(traducido, "Tuesday", "traduce de verdad al inglés: «\(traducido)»")
+    assertContains(traducido, "Oriuno",
+        "y conserva el término del usuario, que small -tr convertía en «Oriano»")
+}
+
 func testModelDownloaderTargets() {
     suite("ModelDownloader — Descarga el modelo que se le pida")
 
@@ -3305,11 +3415,14 @@ func testModelDownloaderTargets() {
                 carpeta.appendingPathComponent("ggml-small.bin").path,
         "small aterriza en su propio archivo")
     assertEqual(ModelDownloader.destination(for: VoiceModel.default).path,
-                carpeta.appendingPathComponent("ggml-large-v3.bin").path,
-        "y large-v3 en el suyo")
+                carpeta.appendingPathComponent("ggml-large-v3-turbo-q5_0.bin").path,
+        "y el de fábrica, turbo q5_0, en el suyo")
 
     let texto = ModelDownloader.humanSize(VoiceModel.default.bytes)
-    assertContains(texto, "GB", "el botón dice GB, no bytes: «Descargar (\(texto))»")
+    assert(texto.hasSuffix("MB") || texto.hasSuffix("GB"),
+           "el botón dice MB o GB, no bytes: «Descargar (\(texto))»")
+    assertContains(ModelDownloader.humanSize(VoiceModel.named("large-v3")!.bytes), "GB",
+        "y un modelo de gigas se anuncia en GB")
 }
 
 
@@ -4979,6 +5092,9 @@ struct TestRunner {
         testVoiceModelCatalogue()
         testVoiceModelPathMatching()
         testVoiceModelInstalled()
+        testTranslationModel()
+        testTranslationHotkeyFollowsToggle()
+        testSystemTranslation()
         testModelDownloaderTargets()
         testProfileOverridesInherit()
         testProfileStoreRoundTrip()

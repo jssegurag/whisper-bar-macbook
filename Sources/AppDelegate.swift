@@ -711,7 +711,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
-            switch self.translator.translate(audioURL: audioURL, session: session) {
+            switch self.translator.translate(audioURL: audioURL, session: session,
+                                             transcriber: self.transcriber,
+                                             prompt: self.recognitionPrompt(session)) {
             case .success(let text) where !text.isEmpty:
                 DispatchQueue.main.async { self.audioFeedback.stop() }
                 guard !self.isCancelled else { return }
@@ -839,7 +841,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func registerHotkeys() {
         hotkey.tearDown()
         hotkey.unregisterAll()
-        for binding in config.hotkeyBindings {
+        for binding in config.activeHotkeyBindings {
             switch binding.action {
             case .transcribe:
                 hotkey.register(id: "transcribe", modifiers: binding.modifiers, mode: binding.mode,
